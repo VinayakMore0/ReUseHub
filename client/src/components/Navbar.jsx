@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import Icon from './Icons';
+import Avatar from './Avatar';
+import NotificationBell from './NotificationBell';
 
 export default function Navbar() {
   const { user, isAdmin, logout } = useAuth();
+  const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(0);
   const { pathname } = useLocation();
@@ -56,6 +61,7 @@ export default function Navbar() {
           <NavLink to="/" end className={linkClass}>Browse</NavLink>
           {user && (
             <>
+              <NavLink to="/saved" className={linkClass}>Saved</NavLink>
               <NavLink to="/my-listings" className={linkClass}>My listings</NavLink>
               <NavLink to="/requests" className={linkClass}>
                 Requests
@@ -66,10 +72,21 @@ export default function Navbar() {
           )}
 
           <div className="nav-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggle}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} />
+            </button>
             {user ? (
               <>
+                <NotificationBell />
                 <Link to="/items/new" className="btn btn-primary btn-sm">List an item</Link>
-                <NavLink to="/profile" className={linkClass}>{user.name.split(' ')[0]}</NavLink>
+                <NavLink to="/profile" className="nav-user" aria-label="Your profile">
+                  <Avatar name={user.name} size={30} />
+                </NavLink>
                 <button type="button" className="btn btn-quiet btn-sm" onClick={handleLogout}>Log out</button>
               </>
             ) : (

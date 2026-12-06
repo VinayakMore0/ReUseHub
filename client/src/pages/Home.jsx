@@ -1,24 +1,37 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { getErrorMessage } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import useAiEnabled from '../hooks/useAiEnabled';
 import ItemCard from '../components/ItemCard';
-import Spinner from '../components/Spinner';
+import ItemSkeleton from '../components/ItemSkeleton';
 import ErrorNotice from '../components/ErrorNotice';
 import EmptyState from '../components/EmptyState';
 import Pagination from '../components/Pagination';
-import { TypeTabs, FilterBar } from '../components/Filters';
-import { useAuth } from '../context/AuthContext';
+import Icon from '../components/Icons';
+import { TypeTiles, CategoryChips, FilterBar } from '../components/Filters';
 
-const DEFAULT_FILTERS = { search: '', category: '', type: '', sort: 'newest', page: 1 };
+const DEFAULT_FILTERS = { search: '', category: '', type: '', maxPrice: '', sort: 'newest', page: 1 };
 
 export default function Home() {
   const { user } = useAuth();
+  const toast = useToast();
+  const aiEnabled = useAiEnabled();
+
   const [searchInput, setSearchInput] = useState('');
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [data, setData] = useState({ items: [], total: 0, pages: 1, counts: {} });
+  const [data, setData] = useState({ items: [], total: 0, pages: 1, page: 1, counts: {} });
+  const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSummary, setAiSummary] = useState('');
+
+  useEffect(() => {
+    api.get('/items/stats').then(({ data: s }) => setStats(s)).catch(() => {});
+  }, []);
 
   // Wait until the user stops typing before searching
   useEffect(() => {
@@ -50,53 +63,116 @@ export default function Home() {
     return () => controller.abort();
   }, [filters, reloadKey]);
 
-  const updateFilters = (patch) => setFilters((f) => ({ ...f, page: 1, ...patch }));
+  const updateFilters = (patch) => {
+    setAiSummary('');
+    setFilters((f) => ({ ...f, page: 1, ...patch }));
+  };
+
   const clearFilters = () => {
     setSearchInput('');
+    setAiSummary('');
     setFilters(DEFAULT_FILTERS);
   };
-  const hasFilters = filters.search || filters.category || filters.type;
+
+  // "cheap first year physics book" becomes real filters
+  const askAi = async () => {
+    const query = searchInput.trim();
+    if (query.length < 3) {
+      toast.error('Type what you are looking for first');
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const { data: r } = await api.post('/ai/search', { query });
+      setSearchInput(r.search);
+      setFilters({
+        ...DEFAULT_FILTERS,
+        search: r.search,
+        category: r.category,
+        type: r.type,
+        maxPrice: r.maxPrice ? String(r.maxPrice) : '',
+      });
+      setAiSummary(r.summary || 'Filters applied');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const hasFilters = filters.search || filters.category || filters.type || filters.maxPrice;
 
   return (
     <>
-      <section className="hero">
-        <h1>Pass it on to someone who needs it</h1>
-        <p className="hero-text">
-          Textbooks, lab gear and hostel finds that students on campus donate, swap or sell to each other.
-        </p>
-        <div className="hero-search">
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by title, author or description"
-            aria-label="Search items"
-          />
-          <Link to={user ? '/items/new' : '/register'} className="btn btn-primary">
-            {user ? 'List an item' : 'Join to list an item'}
-          </Link>
+      <section className="hero-band">
+        <div className="container hero">
+          <p className="eyebrow">College item exchange</p>
+          <h1>Pass it on to someone who needs it</h1>
+          <p className="hero-text">
+            Textbooks, lab gear and hostel finds that students on campus donate, swap or sell to each other.
+          </p>
+
+          <form className="hero-search" role="search" onSubmit={(e) => { e.preventDefault(); if (aiEnabled) askAi(); }}>
+            <div className="search-field">
+              <Icon name="search" size={18} />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => { setSearchInput(e.target.value); setAiSummary(''); }}
+                placeholder={aiEnabled ? 'Try: cheap first-year physics book' : 'Search by title, author or description'}
+                aria-label="Search items"
+              />
+            </div>
+            {aiEnabled && (
+              <button type="submit" className="btn btn-ai" disabled={aiBusy}>
+                <Icon name="sparkle" size={16} /> {aiBusy ? 'Thinking…' : 'Ask AI'}
+              </button>
+            )}
+            <Link to={user ? '/items/new' : '/register'} className="btn btn-light">
+              {user ? 'List an item' : 'Join to list an item'}
+            </Link>
+          </form>
+
+          {stats && stats.passedOn > 0 && (
+            <p className="impact">
+              <strong>{stats.passedOn}</strong> {stats.passedOn === 1 ? 'item has' : 'items have'} already found a new home on campus.
+            </p>
+          )}
         </div>
       </section>
 
-      <section aria-label="Listings">
+      <div className="container home-body">
+        <TypeTiles value={filters.type} counts={data.counts} onChange={(type) => updateFilters({ type })} />
+        <CategoryChips value={filters.category} onChange={(category) => updateFilters({ category })} />
+
+        {aiSummary && (
+          <p className="ai-chip" role="status">
+            <Icon name="sparkle" size={14} /> AI search: {aiSummary}
+            <button type="button" onClick={clearFilters} aria-label="Clear AI search"><Icon name="x" size={14} /></button>
+          </p>
+        )}
+
         <div className="toolbar">
-          <TypeTabs value={filters.type} counts={data.counts} onChange={(type) => updateFilters({ type })} />
+          <p className="results-meta" aria-live="polite">
+            {loading ? 'Loading items…' : `${data.total} ${data.total === 1 ? 'item' : 'items'} available`}
+          </p>
           <FilterBar filters={filters} onChange={updateFilters} />
         </div>
 
         {error && <ErrorNotice message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
-        {loading && <Spinner label="Loading items" />}
+
+        {loading && !error && (
+          <div className="grid" role="status" aria-label="Loading items">
+            {Array.from({ length: 8 }, (_, i) => <ItemSkeleton key={i} />)}
+          </div>
+        )}
 
         {!loading && !error && (
           <>
-            <p className="results-meta" aria-live="polite">
-              {data.total} {data.total === 1 ? 'item' : 'items'} available
-            </p>
-
             {data.items.length === 0 ? (
               <EmptyState
                 title={hasFilters ? 'No items match your search' : 'Nothing listed yet'}
-                text={hasFilters ? 'Try a different word or clear the filters.' : 'Be the first to list something.'}
+                text={hasFilters ? 'Try different words, or clear the filters.' : 'Be the first to list something.'}
                 action={
                   hasFilters ? (
                     <button type="button" className="btn btn-quiet" onClick={clearFilters}>Clear filters</button>
@@ -107,16 +183,13 @@ export default function Home() {
               />
             ) : (
               <div className="grid">
-                {data.items.map((item) => (
-                  <ItemCard key={item._id} item={item} />
-                ))}
+                {data.items.map((item) => <ItemCard key={item._id} item={item} />)}
               </div>
             )}
-
             <Pagination page={data.page || 1} pages={data.pages} onChange={(page) => updateFilters({ page })} />
           </>
         )}
-      </section>
+      </div>
     </>
   );
 }

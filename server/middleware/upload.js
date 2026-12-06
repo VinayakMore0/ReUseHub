@@ -1,34 +1,15 @@
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
-const crypto = require('crypto');
 const AppError = require('../utils/AppError');
 
-const uploadDir = path.join(__dirname, '..', 'uploads');
-fs.mkdirSync(uploadDir, { recursive: true });
+const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-const EXTENSIONS = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-  'image/gif': '.gif',
-};
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
-    cb(null, unique + EXTENSIONS[file.mimetype]);
-  },
-});
-
-const fileFilter = (req, file, cb) => {
-  if (EXTENSIONS[file.mimetype]) return cb(null, true);
-  cb(new AppError('Only JPG, PNG, WEBP or GIF images are allowed', 400));
-};
-
+// Files are held in memory first, then sent to Cloudinary or written to disk by utils/imageStorage.
+// This means a listing that fails validation never leaves a photo behind.
 module.exports = multer({
-  storage,
-  fileFilter,
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED.includes(file.mimetype)) return cb(null, true);
+    cb(new AppError('Only JPG, PNG, WEBP or GIF images are allowed', 400));
+  },
   limits: { fileSize: 3 * 1024 * 1024 }, // 3 MB
 });

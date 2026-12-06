@@ -5,7 +5,8 @@ const CATEGORIES = [
   'Furniture', 'Sports', 'Hostel Essentials', 'Other',
 ];
 const CONDITIONS = ['New', 'Like New', 'Good', 'Fair'];
-const LISTING_TYPES = ['donate', 'exchange', 'sell'];
+// 'both' = the owner is happy to sell it or swap it
+const LISTING_TYPES = ['donate', 'exchange', 'sell', 'both'];
 
 const itemSchema = new mongoose.Schema(
   {
@@ -37,7 +38,7 @@ const itemSchema = new mongoose.Schema(
     listingType: {
       type: String,
       required: [true, 'Choose whether to donate, exchange or sell'],
-      enum: { values: LISTING_TYPES, message: 'Choose donate, exchange or sell' },
+      enum: { values: LISTING_TYPES, message: 'Choose how you want to pass this item on' },
     },
     price: {
       type: Number,
@@ -47,7 +48,9 @@ const itemSchema = new mongoose.Schema(
     },
     exchangeFor: { type: String, trim: true, default: '', maxlength: [150, 'Keep this under 150 characters'] },
     pickupLocation: { type: String, trim: true, default: '', maxlength: [100, 'Keep this under 100 characters'] },
-    image: { type: String, default: '' }, // e.g. /uploads/1700000000-ab12cd.jpg
+    image: { type: String, default: '' },         // Cloudinary URL, or /uploads/<file> when stored locally
+    imagePublicId: { type: String, default: '' }, // Cloudinary id (empty for local files)
+    views: { type: Number, default: 0 },
     status: { type: String, enum: ['available', 'completed'], default: 'available' },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   },
@@ -56,14 +59,15 @@ const itemSchema = new mongoose.Schema(
 
 // Rules that depend on the listing type
 itemSchema.pre('validate', function () {
-  if (this.listingType === 'sell' && !(this.price > 0)) {
+  const type = this.listingType;
+  if ((type === 'sell' || type === 'both') && !(this.price > 0)) {
     this.invalidate('price', 'Enter a price greater than 0');
   }
-  if (this.listingType === 'exchange' && !this.exchangeFor) {
+  if (type === 'exchange' && !this.exchangeFor) {
     this.invalidate('exchangeFor', 'Say what you would like in exchange');
   }
-  if (this.listingType !== 'sell') this.price = 0;
-  if (this.listingType !== 'exchange') this.exchangeFor = '';
+  if (type === 'donate' || type === 'exchange') this.price = 0;
+  if (type === 'donate' || type === 'sell') this.exchangeFor = '';
 });
 
 itemSchema.index({ status: 1, createdAt: -1 });

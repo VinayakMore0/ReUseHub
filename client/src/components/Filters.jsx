@@ -1,48 +1,83 @@
-import { CATEGORIES, LISTING_TYPES } from '../constants';
+import { CATEGORIES, CATEGORY_ICONS } from '../constants';
 
 export const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest first' },
-  { value: 'oldest', label: 'Oldest first' },
+  { value: 'popular', label: 'Most viewed' },
   { value: 'price_asc', label: 'Price: low to high' },
   { value: 'price_desc', label: 'Price: high to low' },
+  { value: 'oldest', label: 'Oldest first' },
 ];
 
-// Donate / Exchange / Sell switch. Props: value, counts, onChange
-export function TypeTabs({ value, counts, onChange }) {
-  const total = (counts.donate || 0) + (counts.exchange || 0) + (counts.sell || 0);
-  const tabs = [{ value: '', label: 'All items', count: total }].concat(
-    LISTING_TYPES.map((t) => ({ value: t.value, label: t.label, count: counts[t.value] || 0 }))
-  );
+const PRICE_PRESETS = [100, 300, 500, 1000];
 
+const TILES = [
+  { value: '', label: 'All items', countKey: 'total' },
+  { value: 'donate', label: 'Donate', sub: 'Free', countKey: 'donate' },
+  { value: 'exchange', label: 'Exchange', sub: 'Swap', countKey: 'exchange' },
+  { value: 'sell', label: 'Sell', sub: 'For cash', countKey: 'sell' },
+];
+
+// Big tag-shaped filters for Donate / Exchange / Sell. Props: value, counts, onChange(type)
+// Listings marked "sell or exchange" are counted in both the Exchange and the Sell tile.
+export function TypeTiles({ value, counts, onChange }) {
   return (
-    <div className="type-tabs" role="group" aria-label="Filter by listing type">
-      {tabs.map((tab) => (
+    <div className="type-tiles" role="group" aria-label="Filter by listing type">
+      {TILES.map((tile) => (
         <button
-          key={tab.value || 'all'}
+          key={tile.countKey}
           type="button"
-          className={`type-tab ${tab.value}`}
-          aria-pressed={value === tab.value}
-          onClick={() => onChange(tab.value)}
+          className={`type-tile ${tile.value || 'all'}`}
+          aria-pressed={value === tile.value}
+          onClick={() => onChange(tile.value)}
         >
-          {tab.value && <span className="dot" aria-hidden="true" />}
-          {tab.label}
-          <span className="tab-count">{tab.count}</span>
+          <span className="tile-shape">
+            <span className="tile-count">{counts[tile.countKey] ?? 0}</span>
+            <span className="tile-text">
+              <strong>{tile.label}</strong>
+              {tile.sub && <small>{tile.sub}</small>}
+            </span>
+          </span>
         </button>
       ))}
     </div>
   );
 }
 
-// Category and sort dropdowns. Props: filters, onChange(patch)
+// Scrollable category chips. Props: value, onChange(category)
+export function CategoryChips({ value, onChange }) {
+  const chips = [{ value: '', label: 'Everything', icon: '✨' }].concat(
+    CATEGORIES.map((c) => ({ value: c, label: c, icon: CATEGORY_ICONS[c] }))
+  );
+  return (
+    <div className="chips" role="group" aria-label="Filter by category">
+      {chips.map((chip) => (
+        <button
+          key={chip.value || 'all'}
+          type="button"
+          className="chip"
+          aria-pressed={value === chip.value}
+          onClick={() => onChange(chip.value)}
+        >
+          <span aria-hidden="true">{chip.icon}</span> {chip.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Sort and budget dropdowns. Props: filters, onChange(patch)
 export function FilterBar({ filters, onChange }) {
+  const current = filters.maxPrice ? Number(filters.maxPrice) : 0;
+  const options = PRICE_PRESETS.includes(current) || !current ? PRICE_PRESETS : [...PRICE_PRESETS, current].sort((a, b) => a - b);
+
   return (
     <div className="filter-bar">
       <label>
-        <span className="visually-hidden">Category</span>
-        <select value={filters.category} onChange={(e) => onChange({ category: e.target.value })}>
-          <option value="">All categories</option>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
+        <span className="visually-hidden">Budget</span>
+        <select value={filters.maxPrice} onChange={(e) => onChange({ maxPrice: e.target.value })}>
+          <option value="">Any price</option>
+          {options.map((p) => (
+            <option key={p} value={String(p)}>Up to ₹{p.toLocaleString('en-IN')}</option>
           ))}
         </select>
       </label>

@@ -8,6 +8,11 @@ import ItemImage from '../components/ItemImage';
 import PriceTag from '../components/PriceTag';
 import RequestForm from '../components/RequestForm';
 import ConfirmDialog from '../components/ConfirmDialog';
+import ReportDialog from '../components/ReportDialog';
+import SaveButton from '../components/SaveButton';
+import Avatar from '../components/Avatar';
+import Stars from '../components/Stars';
+import Icon from '../components/Icons';
 import Spinner from '../components/Spinner';
 import ErrorNotice from '../components/ErrorNotice';
 
@@ -22,6 +27,7 @@ export default function ItemDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // "silent" reloads (after sending a request) keep the page visible instead of showing the spinner
@@ -56,6 +62,15 @@ export default function ItemDetails() {
     }
   };
 
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success('Link copied');
+    } catch (err) {
+      toast.error('Could not copy the link');
+    }
+  };
+
   if (loading) return <Spinner label="Loading item" />;
   if (error) return <ErrorNotice message={error} onRetry={() => load()} />;
 
@@ -78,7 +93,7 @@ export default function ItemDetails() {
     if (myRequest?.status === 'accepted') {
       return (
         <div className="notice notice-success">
-          <span>Your request was accepted. The owner's contact details are on your Requests page.</span>
+          <span>Your request was accepted. The meeting point, time and contact details are on your Requests page.</span>
           <Link to="/requests" className="btn btn-quiet btn-sm">Open requests</Link>
         </div>
       );
@@ -98,7 +113,7 @@ export default function ItemDetails() {
     if (myRequest?.status === 'pending') {
       return (
         <div className="notice">
-          <span>Request sent on {formatDate(myRequest.createdAt)}. You'll see the owner's answer on your Requests page.</span>
+          <span>Request sent on {formatDate(myRequest.createdAt)}. You will see the owner’s answer on your Requests page.</span>
           <Link to="/requests" className="btn btn-quiet btn-sm">Open requests</Link>
         </div>
       );
@@ -124,33 +139,46 @@ export default function ItemDetails() {
         </div>
 
         <div className="detail-info">
-          <span className={`type-badge ${item.listingType}`}>{TYPE_TEXT[item.listingType]}</span>
+          <div className="detail-badges">
+            <span className={`type-badge ${item.listingType}`}>{TYPE_TEXT[item.listingType]}</span>
+            {done && <span className="status-pill completed">{DONE_TEXT[item.listingType]}</span>}
+          </div>
           <h1>{item.title}</h1>
           {item.author && <p className="card-author">by {item.author}</p>}
+
+          <Link to={`/users/${item.owner._id}`} className="owner-card">
+            <Avatar name={item.owner.name} size={42} />
+            <span className="owner-text">
+              <strong>{item.owner.name}</strong>
+              <small>{item.owner.department || 'Student'}</small>
+            </span>
+            <Stars value={item.owner.ratingAvg} count={item.owner.ratingCount} />
+          </Link>
 
           <dl className="facts">
             <div><dt>Category</dt><dd>{item.category}</dd></div>
             <div><dt>Condition</dt><dd>{item.condition}</dd></div>
-            {item.listingType === 'exchange' && <div><dt>Wants in exchange</dt><dd>{item.exchangeFor}</dd></div>}
+            {item.exchangeFor && (
+              <div><dt>{item.listingType === 'both' ? 'Open to swap for' : 'Wants in exchange'}</dt><dd>{item.exchangeFor}</dd></div>
+            )}
             {item.pickupLocation && <div><dt>Pickup spot</dt><dd>{item.pickupLocation}</dd></div>}
-            <div>
-              <dt>Listed by</dt>
-              <dd>{item.owner.name}{item.owner.department ? `, ${item.owner.department}` : ''}</dd>
-            </div>
             <div><dt>Listed on</dt><dd>{formatDate(item.createdAt)}</dd></div>
+            <div><dt>Views</dt><dd><Icon name="eye" size={14} /> {item.views}</dd></div>
           </dl>
 
           <h2 className="section-title">About this item</h2>
           <p className="description">{item.description}</p>
 
-          {/* Admins can remove any listing, even if it isn't theirs */}
-          {isAdmin && !isOwner && (
-            <div className="actions">
-              <button type="button" className="btn btn-danger-quiet" onClick={() => setConfirmOpen(true)}>
-                Remove listing (admin)
-              </button>
-            </div>
-          )}
+          <div className="utility-row">
+            {!done && <SaveButton itemId={item._id} variant="full" />}
+            <button type="button" className="text-btn" onClick={copyLink}><Icon name="link" size={15} /> Copy link</button>
+            {user && !isOwner && (
+              <button type="button" className="text-btn" onClick={() => setReportOpen(true)}><Icon name="flag" size={15} /> Report</button>
+            )}
+            {isAdmin && !isOwner && (
+              <button type="button" className="text-btn danger" onClick={() => setConfirmOpen(true)}>Remove listing (admin)</button>
+            )}
+          </div>
 
           {renderAction()}
         </div>
@@ -159,12 +187,13 @@ export default function ItemDetails() {
       {confirmOpen && (
         <ConfirmDialog
           title="Delete this listing?"
-          message="The listing, its photo and any requests for it will be removed. This can't be undone."
+          message="The listing, its photo and any requests for it will be removed. This can’t be undone."
           busy={deleting}
           onConfirm={handleDelete}
           onCancel={() => setConfirmOpen(false)}
         />
       )}
+      {reportOpen && <ReportDialog item={item} onClose={() => setReportOpen(false)} />}
     </article>
   );
 }

@@ -7,6 +7,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   // Only "loading" if there is a saved token we still need to verify
   const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
+  const [savedIds, setSavedIds] = useState(() => new Set());
 
   // Restore the session on first load
   useEffect(() => {
@@ -24,6 +25,18 @@ export function AuthProvider({ children }) {
     window.addEventListener('reusehub:logout', onLogout);
     return () => window.removeEventListener('reusehub:logout', onLogout);
   }, []);
+
+  // Load the ids of saved items so hearts can be drawn filled
+  useEffect(() => {
+    if (!user) {
+      setSavedIds(new Set());
+      return;
+    }
+    api
+      .get('/users/saved/ids')
+      .then(({ data }) => setSavedIds(new Set(data.ids)))
+      .catch(() => {});
+  }, [user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveSession = ({ token, user: nextUser }) => {
     localStorage.setItem(TOKEN_KEY, token);
@@ -46,7 +59,31 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
-  const value = { user, setUser, loading, isAdmin: user?.role === 'admin', login, register, logout };
+  // Optimistic: the heart changes at once and is put back if the server refuses
+  const toggleSaved = async (itemId) => {
+    const wasSaved = savedIds.has(itemId);
+    const flip = (on) =>
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(itemId);
+        else next.delete(itemId);
+        return next;
+      });
+
+    flip(!wasSaved);
+    try {
+      if (wasSaved) await api.delete(`/users/saved/${itemId}`);
+      else await api.post(`/users/saved/${itemId}`);
+    } catch (err) {
+      flip(wasSaved);
+      throw err;
+    }
+  };
+
+  const value = {
+    user, setUser, loading, isAdmin: user?.role === 'admin',
+    login, register, logout, savedIds, toggleSaved,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

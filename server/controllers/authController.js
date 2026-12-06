@@ -13,6 +13,8 @@ const publicUser = (u) => ({
   phone: u.phone,
   department: u.department,
   role: u.role,
+  ratingAvg: u.ratingAvg,
+  ratingCount: u.ratingCount,
   createdAt: u.createdAt,
 });
 

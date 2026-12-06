@@ -6,6 +6,7 @@ import ItemCard from '../components/ItemCard';
 import ConfirmDialog from '../components/ConfirmDialog';
 import EmptyState from '../components/EmptyState';
 import ErrorNotice from '../components/ErrorNotice';
+import Icon from '../components/Icons';
 import Spinner from '../components/Spinner';
 
 export default function MyListings() {
@@ -75,6 +76,7 @@ export default function MyListings() {
                       {item.pendingCount} pending {item.pendingCount === 1 ? 'request' : 'requests'}
                     </Link>
                   )}
+                  <p className="views"><Icon name="eye" size={14} /> {item.views} {item.views === 1 ? 'view' : 'views'}</p>
                   <div className="card-actions">
                     {item.status === 'available' && (
                       <Link to={`/items/${item._id}/edit`} className="btn btn-quiet btn-sm">Edit</Link>

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import api, { getErrorMessage, getFieldErrors } from '../api/client';
+import api, { assetUrl, getErrorMessage, getFieldErrors } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { CATEGORIES, CONDITIONS, LISTING_TYPES, MAX_IMAGE_MB } from '../constants';
+import { CAMPUS_SPOTS, CATEGORIES, CONDITIONS, LISTING_TYPES, MAX_IMAGE_MB } from '../constants';
 import Field from '../components/Field';
 import Spinner from '../components/Spinner';
+import AiAssist from '../components/AiAssist';
 
 const ALLOWED_IMAGES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const EMPTY = {
@@ -34,8 +35,13 @@ export default function ItemForm() {
   const [preview, setPreview] = useState('');
   const [existingImage, setExistingImage] = useState('');
   const [removeImage, setRemoveImage] = useState(false);
+  const [aiPrice, setAiPrice] = useState(null);
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
+
+  const type = form.listingType;
+  const showPrice = type === 'sell' || type === 'both';
+  const showExchange = type === 'exchange' || type === 'both';
 
   // Edit mode: load the current listing into the form
   useEffect(() => {
@@ -60,7 +66,7 @@ export default function ItemForm() {
           category: item.category,
           author: item.author || '',
           condition: item.condition,
-          price: item.listingType === 'sell' ? String(item.price) : '',
+          price: item.price > 0 ? String(item.price) : '',
           exchangeFor: item.exchangeFor || '',
           pickupLocation: item.pickupLocation || '',
           description: item.description,
@@ -110,6 +116,21 @@ export default function ItemForm() {
     setRemoveImage(false);
   };
 
+  // Fill the form with what the AI drafted
+  const applyAi = (r) => {
+    setForm((f) => ({
+      ...f,
+      title: r.title || f.title,
+      category: r.category,
+      condition: r.condition,
+      author: r.author || f.author,
+      description: r.description || f.description,
+      price: (f.listingType === 'sell' || f.listingType === 'both') && !f.price && r.suggestedPrice ? String(r.suggestedPrice) : f.price,
+    }));
+    setAiPrice(r.suggestedPrice ? { amount: r.suggestedPrice, reason: r.priceReason } : null);
+    setErrors({});
+  };
+
   const validate = () => {
     const next = {};
     const title = form.title.trim();
@@ -118,11 +139,11 @@ export default function ItemForm() {
 
     if (form.description.trim().length < 10) next.description = 'Describe the item in at least 10 characters';
 
-    if (form.listingType === 'sell') {
+    if (showPrice) {
       const price = Number(form.price);
       if (form.price === '' || Number.isNaN(price) || price <= 0) next.price = 'Enter a price greater than 0';
     }
-    if (form.listingType === 'exchange' && !form.exchangeFor.trim()) {
+    if (type === 'exchange' && !form.exchangeFor.trim()) {
       next.exchangeFor = 'Say what you would like in exchange';
     }
     return next;
@@ -158,7 +179,7 @@ export default function ItemForm() {
 
   if (loading) return <Spinner label="Loading listing" />;
 
-  const shownImage = preview || (!removeImage && existingImage);
+  const shownImage = preview || (!removeImage && existingImage ? assetUrl(existingImage) : '');
   const bind = (name) => ({
     id: name,
     name,
@@ -192,6 +213,8 @@ export default function ItemForm() {
           </div>
         </fieldset>
 
+        {!isEdit && <AiAssist imageFile={imageFile} hint={form.title} onResult={applyAi} />}
+
         <Field label="Title" htmlFor="title" error={errors.title}>
           <input type="text" maxLength={100} placeholder="For example: Data Structures Using C" {...bind('title')} />
         </Field>
@@ -215,14 +238,29 @@ export default function ItemForm() {
           </Field>
         )}
 
-        {form.listingType === 'sell' && (
-          <Field label="Price (₹)" htmlFor="price" error={errors.price} hint="Buyers pay you in person.">
+        {showPrice && (
+          <Field
+            label="Price (₹)" htmlFor="price" error={errors.price}
+            hint={
+              aiPrice ? (
+                <>
+                  AI suggests ₹{aiPrice.amount.toLocaleString('en-IN')}. {aiPrice.reason}{' '}
+                  {String(aiPrice.amount) !== form.price && (
+                    <button type="button" className="link-btn" onClick={() => setField('price', String(aiPrice.amount))}>Use this price</button>
+                  )}
+                </>
+              ) : 'Buyers pay you in person.'
+            }
+          >
             <input type="number" min="1" step="1" inputMode="numeric" {...bind('price')} />
           </Field>
         )}
 
-        {form.listingType === 'exchange' && (
-          <Field label="What would you like in exchange?" htmlFor="exchangeFor" error={errors.exchangeFor}>
+        {showExchange && (
+          <Field
+            label={type === 'both' ? 'Open to swapping for' : 'What would you like in exchange?'}
+            htmlFor="exchangeFor" error={errors.exchangeFor} optional={type === 'both'}
+          >
             <input type="text" maxLength={150} placeholder="For example: Computer Networks textbook" {...bind('exchangeFor')} />
           </Field>
         )}
@@ -232,7 +270,10 @@ export default function ItemForm() {
         </Field>
 
         <Field label="Pickup spot" htmlFor="pickupLocation" error={errors.pickupLocation} optional>
-          <input type="text" maxLength={100} placeholder="For example: Library entrance" {...bind('pickupLocation')} />
+          <input type="text" list="campus-spots" maxLength={100} placeholder="For example: Library entrance" {...bind('pickupLocation')} />
+          <datalist id="campus-spots">
+            {CAMPUS_SPOTS.map((spot) => <option key={spot} value={spot} />)}
+          </datalist>
         </Field>
 
         <Field label="Photo" htmlFor="image" error={errors.image} optional hint={`JPG, PNG, WEBP or GIF, up to ${MAX_IMAGE_MB} MB`}>

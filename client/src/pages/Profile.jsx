@@ -1,8 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { getErrorMessage, getFieldErrors } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Field from '../components/Field';
+import Avatar from '../components/Avatar';
+import Stars from '../components/Stars';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -67,8 +70,18 @@ export default function Profile() {
 
   return (
     <div className="form-page">
-      <h1>Your profile</h1>
-      <p className="muted">Signed in as {user.email}. Your phone number is shown only to students whose requests you accept.</p>
+      <header className="profile-head compact">
+        <Avatar name={user.name} size={64} />
+        <div>
+          <h1>Your profile</h1>
+          <p className="muted">Signed in as {user.email}</p>
+          <p>
+            <Stars value={user.ratingAvg} count={user.ratingCount} size={15} />{' '}
+            <Link to={`/users/${user._id}`}>See your public profile</Link>
+          </p>
+        </div>
+      </header>
+      <p className="muted">Your phone number is shown only to students whose requests you accept.</p>
 
       <form className="form-card wide" onSubmit={handleSubmit} noValidate>
         <Field label="Full name" htmlFor="name" error={errors.name}>

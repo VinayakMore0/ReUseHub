@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom';
 import { DONE_TEXT } from '../constants';
 import ItemImage from './ItemImage';
 import PriceTag from './PriceTag';
+import SaveButton from './SaveButton';
+import Avatar from './Avatar';
+import Stars from './Stars';
 
 // Props: item (listing data) and an optional footer (e.g. edit / delete buttons)
 export default function ItemCard({ item, footer }) {
@@ -21,9 +24,16 @@ export default function ItemCard({ item, footer }) {
             <span>{item.category}</span>
             <span>{item.condition}</span>
           </p>
-          {item.owner?.name && <p className="card-owner">Listed by {item.owner.name}</p>}
+          {item.owner?.name && (
+            <p className="card-owner">
+              <Avatar name={item.owner.name} size={22} />
+              <span className="card-owner-name">{item.owner.name}</span>
+              {item.owner.ratingCount > 0 && <Stars value={item.owner.ratingAvg} count={item.owner.ratingCount} size={12} />}
+            </p>
+          )}
         </div>
       </Link>
+      {!done && <SaveButton itemId={item._id} />}
       {footer && <div className="card-footer">{footer}</div>}
     </article>
   );

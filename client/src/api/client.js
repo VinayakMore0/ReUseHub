@@ -2,7 +2,16 @@ import axios from 'axios';
 
 export const TOKEN_KEY = 'reusehub_token';
 
-const api = axios.create({ baseURL: '/api' });
+// Empty in development (Vite proxies /api). Set VITE_API_URL when the API lives on another domain.
+const API_ORIGIN = import.meta.env.VITE_API_URL || '';
+
+const api = axios.create({ baseURL: `${API_ORIGIN}/api` });
+
+// Photos are either full Cloudinary URLs or paths like /uploads/x.jpg served by our own API
+export const assetUrl = (path) => {
+  if (!path) return '';
+  return /^https?:\/\//.test(path) ? path : `${API_ORIGIN}${path}`;
+};
 
 // Attach the JWT to every request
 api.interceptors.request.use((config) => {

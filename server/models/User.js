@@ -37,6 +37,9 @@ const userSchema = new mongoose.Schema(
       maxlength: [60, 'Department can be at most 60 characters'],
     },
     role: { type: String, enum: ['student', 'admin'], default: 'student' },
+    savedItems: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Item' }],
+    ratingAvg: { type: Number, default: 0 },   // updated whenever someone reviews this user
+    ratingCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
